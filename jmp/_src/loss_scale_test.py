@@ -66,9 +66,23 @@ class LossScaleTest(parameterized.TestCase):
     period = 2000
     factor = 2
     loss_scale = jmp.DynamicLossScale(scale, counter, period, factor)
-    self.assertEqual(jax.tree_util.tree_leaves(loss_scale), [scale, counter])
+    self.assertEqual(jax.tree_util.tree_leaves(loss_scale),
+                     [scale, counter, loss_scale.min_loss_scale])
     self.assertEqual(jax.tree_util.tree_map(lambda x: x, loss_scale),
                      loss_scale)
+
+  def test_dynamic_loss_scale_tree_preserves_min_loss_scale(self):
+    loss_scale = jmp.DynamicLossScale(
+        jnp.asarray(10.), jnp.int32(0), 20, 2, jnp.asarray(0.3125))
+    tree_mapped = jax.tree_util.tree_map(lambda x: x, loss_scale)
+    self.assertEqual(tree_mapped.min_loss_scale, loss_scale.min_loss_scale)
+
+    @jax.jit
+    def identity(x):
+      return x
+
+    jitted = identity(loss_scale)
+    self.assertEqual(jitted.min_loss_scale, loss_scale.min_loss_scale)
 
   @parameterized.parameters((20, 2), (30, 3))
   def test_dynamic_loss_scale_adjust_increases_on_finite(self, period, factor):
